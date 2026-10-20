@@ -10,7 +10,10 @@ use pixels::{
     Pixels, PixelsBuilder, SurfaceTexture,
     wgpu::{Color, CompositeAlphaMode},
 };
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::Arc,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 use windows_sys::Win32::UI::Controls::{
     TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_SHIELD_ICON, TDCBF_CANCEL_BUTTON,
     TDF_ALLOW_DIALOG_CANCELLATION, TDF_SIZE_TO_CONTENT, TDF_USE_COMMAND_LINKS, TaskDialogIndirect,
@@ -35,6 +38,32 @@ enum GameMode {
     Hard,
 }
 
+struct ExitChallenge {
+    left: u32,
+    right: u32,
+    input: String,
+    wrong_answer: bool,
+}
+
+impl ExitChallenge {
+    fn new() -> Self {
+        let seed = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.subsec_nanos())
+            .unwrap_or(7);
+        Self {
+            left: 3 + seed % 10,
+            right: 3 + (seed / 17) % 10,
+            input: String::new(),
+            wrong_answer: false,
+        }
+    }
+
+    fn is_correct(&self) -> bool {
+        self.input.parse::<u32>().ok() == Some(self.left * self.right)
+    }
+}
+
 #[derive(Default)]
 struct App {
     window: Option<Arc<Window>>,
@@ -45,9 +74,19 @@ struct App {
     last_frame: Option<Instant>,
     mode: Option<GameMode>,
     mode_prompted: bool,
+    exit_challenge: Option<ExitChallenge>,
 }
 
 impl App {
+    fn request_exit_confirmation(&mut self) {
+        if self.exit_challenge.is_none() {
+            self.exit_challenge = Some(ExitChallenge::new());
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
     fn create(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
@@ -125,12 +164,38 @@ impl ApplicationHandler for App {
         }
         match event {
             WindowEvent::CloseRequested => {
-                event_loop.exit();
+                self.request_exit_confirmation();
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                if let Some(challenge) = &mut self.exit_challenge {
+                    if let Some(digit) = digit_from_key(event.physical_key)
+                        && challenge.input.len() < 4
+                    {
+                        challenge.input.push(digit);
+                        challenge.wrong_answer = false;
+                    } else {
+                        match event.physical_key {
+                            PhysicalKey::Code(KeyCode::Backspace) => {
+                                challenge.input.pop();
+                                challenge.wrong_answer = false;
+                            }
+                            PhysicalKey::Code(KeyCode::Enter)
+                            | PhysicalKey::Code(KeyCode::NumpadEnter) => {
+                                if challenge.is_correct() {
+                                    event_loop.exit();
+                                } else {
+                                    challenge.input.clear();
+                                    challenge.wrong_answer = true;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
                 match event.physical_key {
                     PhysicalKey::Code(KeyCode::Escape) => {
-                        event_loop.exit();
+                        self.request_exit_confirmation();
                     }
                     PhysicalKey::Code(KeyCode::KeyR) => {
                         if let (Some(game), Some(desktop)) = (&mut self.game, &mut self.desktop) {
@@ -151,7 +216,9 @@ impl ApplicationHandler for App {
                 button: MouseButton::Left,
                 ..
             } => {
-                if let Some(game) = &mut self.game {
+                if self.exit_challenge.is_none()
+                    && let Some(game) = &mut self.game
+                {
                     game.click_mouse();
                 }
             }
@@ -172,7 +239,9 @@ impl ApplicationHandler for App {
                     .map(|last| (now - last).as_secs_f32())
                     .unwrap_or(0.0);
                 if let (Some(game), Some(pixels)) = (&mut self.game, &mut self.pixels) {
-                    game.update(dt);
+                    if self.exit_challenge.is_none() {
+                        game.update(dt);
+                    }
                     if let Some(desktop) = &mut self.desktop {
                         for path in std::mem::take(&mut game.pending_build_sources) {
                             desktop.recycle(&path);
@@ -196,6 +265,17 @@ impl ApplicationHandler for App {
                     let width = game.width as u32;
                     let height = game.height as u32;
                     render::draw(game, pixels.frame_mut(), width, height);
+                    if let Some(challenge) = &self.exit_challenge {
+                        render::draw_exit_challenge(
+                            pixels.frame_mut(),
+                            width,
+                            height,
+                            challenge.left,
+                            challenge.right,
+                            &challenge.input,
+                            challenge.wrong_answer,
+                        );
+                    }
                     if pixels.render().is_err() {
                         event_loop.exit();
                     }
@@ -217,6 +297,22 @@ impl ApplicationHandler for App {
         if let Some(window) = &self.window {
             window.request_redraw();
         }
+    }
+}
+
+fn digit_from_key(key: PhysicalKey) -> Option<char> {
+    match key {
+        PhysicalKey::Code(KeyCode::Digit0) | PhysicalKey::Code(KeyCode::Numpad0) => Some('0'),
+        PhysicalKey::Code(KeyCode::Digit1) | PhysicalKey::Code(KeyCode::Numpad1) => Some('1'),
+        PhysicalKey::Code(KeyCode::Digit2) | PhysicalKey::Code(KeyCode::Numpad2) => Some('2'),
+        PhysicalKey::Code(KeyCode::Digit3) | PhysicalKey::Code(KeyCode::Numpad3) => Some('3'),
+        PhysicalKey::Code(KeyCode::Digit4) | PhysicalKey::Code(KeyCode::Numpad4) => Some('4'),
+        PhysicalKey::Code(KeyCode::Digit5) | PhysicalKey::Code(KeyCode::Numpad5) => Some('5'),
+        PhysicalKey::Code(KeyCode::Digit6) | PhysicalKey::Code(KeyCode::Numpad6) => Some('6'),
+        PhysicalKey::Code(KeyCode::Digit7) | PhysicalKey::Code(KeyCode::Numpad7) => Some('7'),
+        PhysicalKey::Code(KeyCode::Digit8) | PhysicalKey::Code(KeyCode::Numpad8) => Some('8'),
+        PhysicalKey::Code(KeyCode::Digit9) | PhysicalKey::Code(KeyCode::Numpad9) => Some('9'),
+        _ => None,
     }
 }
 
@@ -309,4 +405,35 @@ fn main() {
     event_loop
         .run_app(&mut App::default())
         .expect("blad aplikacji");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exit_challenge_accepts_only_the_correct_product() {
+        let mut challenge = ExitChallenge {
+            left: 7,
+            right: 8,
+            input: "55".to_owned(),
+            wrong_answer: false,
+        };
+        assert!(!challenge.is_correct());
+        challenge.input = "56".to_owned();
+        assert!(challenge.is_correct());
+    }
+
+    #[test]
+    fn exit_challenge_supports_number_row_and_numpad() {
+        assert_eq!(
+            digit_from_key(PhysicalKey::Code(KeyCode::Digit4)),
+            Some('4')
+        );
+        assert_eq!(
+            digit_from_key(PhysicalKey::Code(KeyCode::Numpad9)),
+            Some('9')
+        );
+        assert_eq!(digit_from_key(PhysicalKey::Code(KeyCode::KeyA)), None);
+    }
 }

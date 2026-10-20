@@ -19,7 +19,7 @@ Do testów najlepiej używać przygotowanych, nieistotnych plików. Gra ogranicz
 - kliknięcie zatrutego obiektu — usuwa część infekcji bez naprawiania uszkodzeń;
 - kliknięcie portalu — uszkadza portal (jego zamknięcie wymaga 8 kliknięć);
 - `R` — restart rozgrywki;
-- `Esc` — wyjście.
+- `Esc` — otwiera potwierdzenie wyjścia z zadaniem mnożenia; poprawny wynik należy zatwierdzić Enterem.
 
 ## Obrona
 

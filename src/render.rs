@@ -642,6 +642,64 @@ pub fn draw(game: &Game, frame: &mut [u8], width: u32, height: u32) {
     }
 }
 
+pub fn draw_exit_challenge(
+    frame: &mut [u8],
+    width: u32,
+    height: u32,
+    left: u32,
+    right: u32,
+    input: &str,
+    wrong_answer: bool,
+) {
+    let mut canvas = Canvas::new(frame, width, height);
+    canvas.rect(0, 0, width as i32, height as i32, [8, 18, 34, 190]);
+
+    let panel_width = 520_i32.min(width as i32 - 40).max(300);
+    let panel_height = 260_i32.min(height as i32 - 40).max(220);
+    let x = (width as i32 - panel_width) / 2;
+    let y = (height as i32 - panel_height) / 2;
+    canvas.rect(x, y, panel_width, panel_height, [245, 248, 252, 255]);
+    canvas.rect(x, y, panel_width, 8, [0, 103, 192, 255]);
+    canvas.text("DESKTOP DEFENDER", x + 28, y + 28, 2, [12, 58, 105, 255]);
+    canvas.text("POTWIERDZ WYJSCIE", x + 28, y + 62, 1, [45, 55, 68, 255]);
+
+    let equation = format!("{left} x {right} = ?");
+    canvas.text(&equation, x + 28, y + 100, 2, [8, 20, 35, 255]);
+    canvas.rect(x + 28, y + 137, panel_width - 56, 42, [255, 255, 255, 255]);
+    canvas.rect(x + 28, y + 177, panel_width - 56, 2, [0, 103, 192, 255]);
+    let answer = if input.is_empty() {
+        "_".to_owned()
+    } else {
+        format!("{input}_")
+    };
+    canvas.text(&answer, x + 40, y + 148, 2, [5, 25, 48, 255]);
+
+    if wrong_answer {
+        canvas.text(
+            "BLEDNY WYNIK - SPROBUJ PONOWNIE",
+            x + 28,
+            y + 194,
+            1,
+            [190, 30, 35, 255],
+        );
+    } else {
+        canvas.text(
+            "WPISZ WYNIK I NACISNIJ ENTER",
+            x + 28,
+            y + 194,
+            1,
+            [70, 78, 88, 255],
+        );
+    }
+    canvas.text(
+        "BACKSPACE USUWA CYFRE",
+        x + 28,
+        y + 218,
+        1,
+        [95, 105, 118, 255],
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
